@@ -1,0 +1,44 @@
+services:
+  database:
+    image: mysql:8.0
+    container_name: zay-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootdemo123
+      MYSQL_DATABASE: zaydb
+      MYSQL_USER: zayuser
+      MYSQL_PASSWORD: zaypass123
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootdemo123"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    container_name: zay-backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: database
+      DB_USER: zayuser
+      DB_PASSWORD: zaypass123
+      DB_NAME: zaydb
+      PORT: 5000
+    depends_on:
+      database:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: zay-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
