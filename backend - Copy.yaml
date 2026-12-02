@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zay-backend
+  namespace: zay-ecommerce
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: zay-backend}
+  template:
+    metadata:
+      labels: {app: zay-backend}
+    spec:
+      containers:
+      - name: backend
+        image: DOCKERHUB_USER/zay-backend:latest
+        ports:
+        - containerPort: 5000
+        env:
+        - name: DB_HOST
+          value: zay-mysql
+        - name: DB_USER
+          value: zayuser
+        - name: DB_NAME
+          value: zaydb
+        - name: DB_PASSWORD
+          valueFrom: {secretKeyRef: {name: zay-db-secret, key: MYSQL_PASSWORD}}
+        - name: PORT
+          value: "5000"
+        readinessProbe:
+          httpGet: {path: /api/health, port: 5000}
+          initialDelaySeconds: 15
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /api/health, port: 5000}
+          initialDelaySeconds: 30
+          periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zay-backend
+  namespace: zay-ecommerce
+spec:
+  selector: {app: zay-backend}
+  ports:
+  - port: 5000
+    targetPort: 5000

@@ -1,0 +1,84 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pvc
+  namespace: zay-ecommerce
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init
+  namespace: zay-ecommerce
+data:
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS zaydb;
+    USE zaydb;
+    CREATE TABLE IF NOT EXISTS products (id INT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(120) NOT NULL,description VARCHAR(255) NOT NULL,price DECIMAL(10,2) NOT NULL,category VARCHAR(40) NOT NULL,emoji VARCHAR(12) NOT NULL);
+    CREATE TABLE IF NOT EXISTS orders (id INT AUTO_INCREMENT PRIMARY KEY,total_amount DECIMAL(10,2) NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS order_items (id INT AUTO_INCREMENT PRIMARY KEY,order_id INT NOT NULL,product_id INT NOT NULL,product_name VARCHAR(120) NOT NULL,unit_price DECIMAL(10,2) NOT NULL,quantity INT NOT NULL,FOREIGN KEY (order_id) REFERENCES orders(id));
+    INSERT INTO products (name,description,price,category,emoji) VALUES
+    ('Everyday Tote','A roomy carry-all for daily plans.',699,'Accessories','👜'),
+    ('Ceramic Mug','A simple mug for slow mornings.',349,'Home','☕'),
+    ('Classic Watch','A clean everyday timepiece.',1299,'Accessories','⌚'),
+    ('Desk Planter','A little green for your workspace.',499,'Home','🪴'),
+    ('Travel Bottle','Stay refreshed wherever you go.',599,'Lifestyle','🧴'),
+    ('Soft Notebook','Space for lists, notes and ideas.',249,'Lifestyle','📓');
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zay-mysql
+  namespace: zay-ecommerce
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: zay-mysql}
+  template:
+    metadata:
+      labels: {app: zay-mysql}
+    spec:
+      containers:
+      - name: mysql
+        image: mysql:8.0
+        ports:
+        - containerPort: 3306
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom: {secretKeyRef: {name: zay-db-secret, key: MYSQL_ROOT_PASSWORD}}
+        - name: MYSQL_DATABASE
+          value: zaydb
+        - name: MYSQL_USER
+          value: zayuser
+        - name: MYSQL_PASSWORD
+          valueFrom: {secretKeyRef: {name: zay-db-secret, key: MYSQL_PASSWORD}}
+        volumeMounts:
+        - name: mysql-storage
+          mountPath: /var/lib/mysql
+        - name: mysql-init
+          mountPath: /docker-entrypoint-initdb.d
+        readinessProbe:
+          exec:
+            command: ["sh","-c","mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD"]
+          initialDelaySeconds: 20
+          periodSeconds: 10
+      volumes:
+      - name: mysql-storage
+        persistentVolumeClaim: {claimName: mysql-pvc}
+      - name: mysql-init
+        configMap: {name: mysql-init}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zay-mysql
+  namespace: zay-ecommerce
+spec:
+  selector: {app: zay-mysql}
+  ports:
+  - port: 3306
+    targetPort: 3306
